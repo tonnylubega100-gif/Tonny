@@ -1,142 +1,56 @@
 package com.lubega.tonny;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
-import android.content.pm.ResolveInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
-import android.provider.AlarmClock;
-import android.speech.RecognizerIntent;
-import android.speech.tts.TextToSpeech;
+import android.provider.Settings;
 import android.widget.Button;
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import android.widget.LinearLayout;
 
 public class MainActivity extends Activity {
-    private TextToSpeech voice;
+    private boolean asked;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        Button button = new Button(this);
-        button.setText("Talk to Tonny");
-        setContentView(button);
-        voice = new TextToSpeech(this, status -> {
-    if (status == TextToSpeech.SUCCESS) {
-        voice.setLanguage(Locale.US);
-        voice.setSpeechRate(1.1f);
-        say("Tonny ready");
-    }
-});
-        button.setOnClickListener(v -> listen());
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        addButton(page, "Start listening", () -> start());
+        addButton(page, "Stop listening",
+                () -> stopService(new Intent(this, JarvisService.class)));
+        addButton(page, "Allow opening apps", () -> startActivity(new Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:" + getPackageName()))));
+        setContentView(page);
     }
 
-    private void listen() {
-        voice.stop();
-        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Yes, Mr. Lubega?");
-i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
-        try {
-            startActivityForResult(i, 1);
-        } catch (Exception e) {
-            say("Speech recognition is not available.");
-        }
+    private void addButton(LinearLayout page, String text, Runnable action) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setOnClickListener(v -> action.run());
+        page.addView(b);
     }
 
     @Override
-    protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request != 1 || result != RESULT_OK || data == null) return;
-        ArrayList<String> words = data.getStringArrayListExtra(
-                RecognizerIntent.EXTRA_RESULTS);
-        if (words == null || words.isEmpty()) return;
-        handle(words.get(0).toLowerCase(Locale.US));
+    protected void onResume() {
+        super.onResume();
+        if (hasMic() || !asked) start();
     }
 
-    private void handle(String text) {
-        if (text.contains("alarm")) {
-            setAlarm(text);
-        } else if (text.startsWith("search")) {
-            String query = text.replaceFirst("search( for)?", "").trim();
-            say("Searching for " + query);
-            open(new Intent(Intent.ACTION_VIEW, Uri.parse(
-                    "https://www.google.com/search?q=" + Uri.encode(query))));
-        } else if (text.startsWith("open ")) {
-            openApp(text.substring(5));
-        } else if (text.contains("time")) {
-            say("It is " + now("h:mm a"));
-        } else if (text.contains("date") || text.contains("day")) {
-            say("Today is " + now("EEEE, d MMMM yyyy"));
-        } else {
-            say("Sorry, I don't know that command yet.");
-        }
+    private boolean hasMic() {
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void setAlarm(String text) {
-        Matcher m = Pattern.compile("(\\d{1,2})(?:[:. ]?(\\d{2}))?(?!\\d)")
-                .matcher(text);
-        if (!m.find()) {
-            say("Please say the alarm time, for example, 6 AM.");
+    private void start() {
+        if (!hasMic()) {
+            asked = true;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
             return;
         }
-        int hour = Integer.parseInt(m.group(1));
-        int minute = m.group(2) == null ? 0 : Integer.parseInt(m.group(2));
-        boolean pm = text.matches(".*\\d\\s*p\\.?\\s?m.*");
-        boolean am = text.matches(".*\\d\\s*a\\.?\\s?m.*");
-        if (pm && hour < 12) hour += 12;
-        if (am && hour == 12) hour = 0;
-        if (hour > 23 || minute > 59) {
-            say("I did not understand that time.");
-            return;
-        }
-        say("Setting your alarm.");
-        Intent i = new Intent(AlarmClock.ACTION_SET_ALARM);
-        i.putExtra(AlarmClock.EXTRA_HOUR, hour);
-        i.putExtra(AlarmClock.EXTRA_MINUTES, minute);
-        open(i);
-    }
-
-    private void openApp(String name) {
-        String wanted = name.replace(" ", "");
-        Intent all = new Intent(Intent.ACTION_MAIN);
-        all.addCategory(Intent.CATEGORY_LAUNCHER);
-        for (ResolveInfo app : getPackageManager().queryIntentActivities(all, 0)) {
-            String label = app.loadLabel(getPackageManager()).toString();
-            if (label.toLowerCase(Locale.US).replace(" ", "").equals(wanted)) {
-                say("Opening " + label);
-                open(getPackageManager().getLaunchIntentForPackage(
-                        app.activityInfo.packageName));
-                return;
-            }
-        }
-        say("I could not find " + name);
-    }
-
-    private void open(Intent intent) {
-        try {
-            startActivity(intent);
-        } catch (Exception e) {
-            say("I could not do that.");
-        }
-    }
-
-    private String now(String pattern) {
-        return new SimpleDateFormat(pattern, Locale.US).format(new Date());
-    }
-
-    private void say(String words) {
-        voice.speak(words, TextToSpeech.QUEUE_FLUSH, null, "reply");
-    }
-
-    @Override
-    protected void onDestroy() {
-        voice.shutdown();
-        super.onDestroy();
+        startForegroundService(new Intent(this, JarvisService.class));
     }
 }
