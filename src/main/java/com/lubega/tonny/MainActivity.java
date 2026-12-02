@@ -25,7 +25,13 @@ public class MainActivity extends Activity {
         Button button = new Button(this);
         button.setText("Talk to Tonny");
         setContentView(button);
-        voice = new TextToSpeech(this, status -> { });
+        voice = new TextToSpeech(this, status -> {
+    if (status == TextToSpeech.SUCCESS) {
+        voice.setLanguage(Locale.US);
+        voice.setSpeechRate(1.1f);
+        say("Tonny ready");
+    }
+});
         button.setOnClickListener(v -> listen());
     }
 
