@@ -12,6 +12,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Download wake word models
+        run: |
+          mkdir -p src/main/assets
+          base=https://github.com/dscripka/openWakeWord/releases/download/v0.5.1
+          for f in melspectrogram.onnx embedding_model.onnx hey_jarvis_v0.1.onnx; do
+            curl -fL "$base/$f" -o "src/main/assets/$f"
+          done
       - run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
