@@ -109,7 +109,7 @@ public class JarvisService extends Service {
                         if (n <= 0) throw new IllegalStateException("Mic error");
                         got += n;
                     }
-                    heard = wake.predict(chunk) > 0.5f;
+                    heard = wake.predict(chunk) > 0.35f;
                 }
             } catch (Exception e) {
                 android.util.Log.e("Tonny", "Listening error", e);
